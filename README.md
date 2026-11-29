@@ -4,7 +4,7 @@ A native-stereo VR mod for the PC port of **Red Dead Redemption** (2024). The ga
 your headset's view, John's body and arms follow you, and the guns are held, aimed, holstered and reloaded with your
 hands.
 
-Version 0.8.16.1 (an early public release). Tested with a Meta Quest 3 on Virtual Desktop; any PC headset with an
+Version 0.8.16.2 (an early public release). Tested with a Meta Quest 3 on Virtual Desktop; any PC headset with an
 OpenXR runtime should work (see [Compatibility](#compatibility)).
 
 > RDRVR is an unofficial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive,
@@ -530,6 +530,12 @@ OpenXR runtime should work (see [Compatibility](#compatibility)).
       where the knife's sheath is when you have no knife (or when the knife holster is set to the torch).
     - Fixed: the lasso's throw showed John's body stepping in front of the view; a lamp's light cone showed in the air
       at five finger fillet; a horseshoe vanished from the hand after a second.
+- New in 0.8.16.2 (a hotfix; no reset): the Epic Games version of the game. With the Epic overlay running, the game
+  closed by itself a few seconds after Play, before the headset view: the overlay's own DirectInput function called
+  the mod's back, round and round. The mod now uses Windows' own functions whatever another program answers, and
+  `RDRVR.log` says when one did (`[hook] ... another program's wrapper`). Tried in the developer's simulator on the
+  Steam version (unchanged there); not yet on an Epic install: if the Epic version still closes, please attach
+  `RDRVR.log` to an issue.
 - New in 0.8.16.1 (a hotfix; no reset): the developer's own placed rounds (each round's place in the left hand,
   pistol-sized rounds, rifle rounds and shells; the right hand mirrors them) are now the default for "Place each round
   by hand". They replace "The round in your" place for those rounds: if you had set your own there, press "Forget the
@@ -575,7 +581,7 @@ OpenXR runtime should work (see [Compatibility](#compatibility)).
    Disabled=true
    ```
    RDRVR draws and presents the frame itself; RedHook's DirectX hook gets in its way.
-2. Download `RDRVR-0.8.16.1.zip` from the [Releases](../../releases) page, unzip it, and run `Install.cmd`. It finds
+2. Download `RDRVR-0.8.16.2.zip` from the [Releases](../../releases) page, unzip it, and run `Install.cmd`. It finds
    the game through Steam (or asks for the folder; or `Install.cmd -GameDir "<the game folder>"`), backs up anything it
    would replace, and never changes a game file. Its window stays open until you press a key (since 0.8.0): if it
    stops on an error, the text says why, and `%TEMP%\RDRVR_install.log` has everything it printed (attach that file to
@@ -1011,6 +1017,9 @@ Shown only while Ped Gunfight Overhaul (a separate RedHook mod by another author
   not yet tried on such an executable; the developer forced the path on the Steam version): the mod notices and hooks
   at once, and `RDRVR.log` says if its hooks came too late. RedHook, which runs
   the gameplay plugin, has to work on that build too.
+- The Epic Games version runs the same `RDR.exe` as the Steam version (seen in a player's log). Before 0.8.16.2 the
+  Epic overlay made the game close a few seconds after Play; 0.8.16.2 should run there (not yet confirmed on an Epic
+  install). If it still closes, please attach `RDRVR.log` to an issue.
 
 ## Known issues
 

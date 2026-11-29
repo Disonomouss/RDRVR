@@ -76,6 +76,92 @@ bool install(const char* name, void* target, void* detour, void** original) {
     return true;
 }
 
+namespace {
+
+// `name`'s RVA in the export table of the image mapped at `base` (image layout); 0: not found, forwarded, or outside the
+// image (*outside true: the table names a place outside the module: a patched table)
+DWORD export_rva(const uint8_t* base, const char* name, bool* outside) {
+    *outside = false;
+    DWORD out = 0;
+    __try {
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
+        const IMAGE_DATA_DIRECTORY& dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+        const DWORD size_img = nt->OptionalHeader.SizeOfImage;
+        if (!dd.VirtualAddress || !dd.Size || dd.VirtualAddress >= size_img) return 0;
+        const auto* ex = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + dd.VirtualAddress);
+        const auto* names = reinterpret_cast<const DWORD*>(base + ex->AddressOfNames);
+        const auto* ords = reinterpret_cast<const WORD*>(base + ex->AddressOfNameOrdinals);
+        const auto* funcs = reinterpret_cast<const DWORD*>(base + ex->AddressOfFunctions);
+        for (DWORD i = 0; i < ex->NumberOfNames; ++i) {
+            if (names[i] >= size_img || std::strcmp(reinterpret_cast<const char*>(base + names[i]), name) != 0) continue;
+            if (ords[i] >= ex->NumberOfFunctions) break;
+            const DWORD rva = funcs[ords[i]];
+            const bool forwarded = rva >= dd.VirtualAddress && rva < dd.VirtualAddress + dd.Size;  // "dll.name" text
+            if (rva >= size_img) *outside = true;
+            else if (rva && !forwarded) out = rva;
+            break;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        out = 0;
+    }
+    return out;
+}
+
+// the RVA from the module's file on disk, mapped apart as an image (no one in this process has patched it; (the review)
+// not LoadLibraryEx's data-file load: for a module already loaded it hands back the loaded one)
+DWORD export_rva_on_disk(HMODULE module, const char* name) {
+    wchar_t path[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(module, path, MAX_PATH);
+    if (!n || n >= MAX_PATH) return 0;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    DWORD rva = 0;
+    if (HANDLE map = CreateFileMappingW(file, nullptr, PAGE_READONLY | SEC_IMAGE_NO_EXECUTE, 0, 0, nullptr)) {
+        if (const void* view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0)) {
+            bool outside = false;
+            rva = export_rva(static_cast<const uint8_t*>(view), name, &outside);
+            UnmapViewOfFile(view);
+        }
+        CloseHandle(map);
+    }
+    CloseHandle(file);
+    return rva;
+}
+
+}  // namespace
+
+void* module_export(void* module, const char* name) {
+    auto* base = static_cast<uint8_t*>(module);
+    HMODULE const hm = static_cast<HMODULE>(module);
+    void* const asked = module ? reinterpret_cast<void*>(GetProcAddress(hm, name)) : nullptr;
+    if (!base || !name) return asked;
+    bool outside = false;
+    DWORD rva = export_rva(base, name, &outside);
+    const char* how = "GetProcAddress answered";
+    if (outside) {  // (the review) the table itself patched to point elsewhere: the file's own entry
+        rva = export_rva_on_disk(hm, name);
+        how = "the module's export table points to";
+        if (!rva) {
+            char a[160];
+            describe_address(asked, a, sizeof(a));
+            log::warn("[hook] %s: the module's export table points outside it (%s: an overlay?) and its file could not be read: that "
+                      "is used", name, a);
+        }
+    }
+    if (!rva) return asked;
+    void* const own = base + rva;
+    if (own != asked || outside) {
+        char a[160], o[160];
+        describe_address(asked, a, sizeof(a));
+        describe_address(own, o, sizeof(o));
+        log::warn("[hook] %s: %s %s (another program's wrapper: an overlay?); the module's own %s is used instead", name, how, a, o);
+    }
+    return own;
+}
+
 void set_refuse_shared(bool on) { g_refuse_shared = on; }
 
 void describe_target(void* target, char* out, size_t len) { describe_address(target, out, len); }

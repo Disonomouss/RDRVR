@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cwchar>
 
+#include "core/hooks.h"
 #include "core/log.h"
 
 namespace {
@@ -33,11 +34,16 @@ HMODULE real_module() {
     return m;
 }
 
+// (2026-11-29, a player's Epic Games install: DirectInput8Create called itself until the game died, four calls in 6 ms
+// and silence; on Steam one call. The Epic overlay answered GetProcAddress with its wrapper, which calls the game's
+// dinput8, this proxy, as the original.) The real module's own export, read from its export table (or its file)
 template <typename Fn>
 Fn real(const char* name) {
     HMODULE m = real_module();
-    return m ? reinterpret_cast<Fn>(GetProcAddress(m, name)) : nullptr;
+    return m ? reinterpret_cast<Fn>(rdrvr::hooks::module_export(m, name)) : nullptr;
 }
+
+thread_local int g_depth = 0;  // a call into the real DirectInput8Create that comes back here: a loop
 
 }  // namespace
 
@@ -47,7 +53,16 @@ HRESULT WINAPI Proxy_DirectInput8Create(HINSTANCE inst, DWORD version, REFIID ri
     using Fn = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
     static Fn fn = real<Fn>("DirectInput8Create");
     rdrvr::log::limited("proxy.DirectInput8Create", 4, "[proxy] DirectInput8Create(version %#lx)", version);
-    return fn ? fn(inst, version, riid, out, outer) : E_FAIL;
+    if (g_depth > 0) {  // (the loop above) refused, logged, rather than the game's stack run out with nothing said
+        rdrvr::log::limited("proxy.loop", 4, "[proxy] DirectInput8Create came back into the proxy from the call it made (another "
+                                             "program's wrapper calling the game's dinput8): refused (E_FAIL) to end the loop");
+        if (out) *out = nullptr;
+        return E_FAIL;
+    }
+    ++g_depth;
+    const HRESULT hr = fn ? fn(inst, version, riid, out, outer) : E_FAIL;
+    --g_depth;
+    return hr;
 }
 
 HRESULT WINAPI Proxy_DllCanUnloadNow() {

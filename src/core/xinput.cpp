@@ -278,12 +278,12 @@ bool install() {
         return false;
     }
     // The game imports ordinals 2, 3 and 4 through its hidden import table (research\hidden_imports.txt).
-    bool ok = hooks::install("xinput1_4!XInputGetState", reinterpret_cast<void*>(GetProcAddress(m, "XInputGetState")),
+    bool ok = hooks::install("xinput1_4!XInputGetState", hooks::module_export(m, "XInputGetState"),
                              hk_GetState, &o_GetState);
-    ok = hooks::install("xinput1_4!XInputSetState", reinterpret_cast<void*>(GetProcAddress(m, "XInputSetState")),
+    ok = hooks::install("xinput1_4!XInputSetState", hooks::module_export(m, "XInputSetState"),
                         hk_SetState, &o_SetState) && ok;
     ok = hooks::install("xinput1_4!XInputGetCapabilities",
-                        reinterpret_cast<void*>(GetProcAddress(m, "XInputGetCapabilities")), hk_GetCaps, &o_GetCaps) &&
+                        hooks::module_export(m, "XInputGetCapabilities"), hk_GetCaps, &o_GetCaps) &&
          ok;
     log::info("[xinput] virtual pad %s", g_virtual ? "on (pad 0 always connected)" : "off (injection only with a real pad 0)");
     return ok;

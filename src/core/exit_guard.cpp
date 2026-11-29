@@ -34,7 +34,7 @@ void NTAPI hk_RtlExitUserProcess(LONG status) {
 bool install() {
     g_terminate = config::get_bool("Compat", "TerminateAtExit", true);  // off: the hook only marks the exit clean
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    void* fn = ntdll ? reinterpret_cast<void*>(GetProcAddress(ntdll, "RtlExitUserProcess")) : nullptr;
+    void* fn = ntdll ? hooks::module_export(ntdll, "RtlExitUserProcess") : nullptr;
     if (!fn) return false;
     return hooks::install("ntdll!RtlExitUserProcess", fn, hk_RtlExitUserProcess, &o_RtlExitUserProcess);
 }

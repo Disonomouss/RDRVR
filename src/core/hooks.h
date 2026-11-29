@@ -23,6 +23,12 @@ void set_refuse_shared(bool on);
 const char* hooked_name(void* target);
 void describe_target(void* target, char* out, size_t len);  // "module+rva" (or the address)
 
+// (2026-11-29, a player's Epic Games install: the Epic overlay's EOSOVH-Win64-Shipping.dll answers GetProcAddress for
+// d3d12!D3D12CreateDevice and xinput1_4!XInputGetState with its own wrappers, the hooks went on those, and the game
+// died silently at its first pad read) `name`'s address in `module`'s own export table (another program's lookup
+// redirection never seen; a forwarded export or one outside the module: GetProcAddress's). Logs when the two differ.
+void* module_export(void* module, const char* name);
+
 int count();                                   // installed hooks
 void describe(char* out, size_t out_len);      // "name@module+rva, ..." for the status file
 

@@ -1938,9 +1938,9 @@ bool install_startup_hooks() {
         log::error("[d3d] d3d12.dll or dxgi.dll not loadable; no D3D12 hooks");
         return false;
     }
-    bool ok = hooks::install("d3d12!D3D12CreateDevice", reinterpret_cast<void*>(GetProcAddress(d3d12, "D3D12CreateDevice")),
+    bool ok = hooks::install("d3d12!D3D12CreateDevice", hooks::module_export(d3d12, "D3D12CreateDevice"),
                              hk_D3D12CreateDevice, &o_D3D12CreateDevice);
-    ok = hooks::install("dxgi!CreateDXGIFactory2", reinterpret_cast<void*>(GetProcAddress(dxgi, "CreateDXGIFactory2")),
+    ok = hooks::install("dxgi!CreateDXGIFactory2", hooks::module_export(dxgi, "CreateDXGIFactory2"),
                         hk_CreateDXGIFactory2, &o_CreateDXGIFactory2) &&
          ok;
     return ok;
